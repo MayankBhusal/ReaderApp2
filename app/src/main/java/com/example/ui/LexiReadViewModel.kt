@@ -411,12 +411,26 @@ class LexiReadViewModel(
         viewModelScope.launch { preferencesStore.setDarkPaper(dark) }
     }
 
-    fun toggleSerif(useSerif: Boolean) {
-        viewModelScope.launch { preferencesStore.setUseSerif(useSerif) }
+    fun selectFont(fontId: String) {
+        viewModelScope.launch { preferencesStore.setFontId(fontId) }
     }
 
     fun updateFontSize(sizeSp: Float) {
         viewModelScope.launch { preferencesStore.setFontSizeSp(sizeSp) }
+    }
+
+    fun updateBookLanguage(bookId: String, languageCode: String) {
+        dismissOverlays()
+        viewModelScope.launch {
+            libraryRepository.updateBookLanguage(bookId, languageCode)
+                .onSuccess {
+                    val langName = com.example.model.SupportedLanguage.fromCode(languageCode).displayName
+                    _feedbackMessage.value = "Reading language set to $langName."
+                }
+                .onFailure { err ->
+                    _feedbackMessage.value = err.localizedMessage ?: "Failed to update language."
+                }
+        }
     }
 
     fun importFile(context: Context, uri: Uri, languageCode: String) {

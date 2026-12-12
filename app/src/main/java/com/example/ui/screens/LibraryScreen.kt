@@ -78,6 +78,7 @@ import com.example.model.BookDoc
 import com.example.model.SupportedLanguage
 import com.example.model.UiState
 import com.example.ui.ImportStatus
+import com.example.ui.components.LanguagePickerDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -503,7 +504,15 @@ private fun ImportBookSheet(
     onDismiss: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    var selectedLanguage by remember { mutableStateOf(SupportedLanguage.SPANISH) }
+    var selectedLanguage by remember { mutableStateOf(SupportedLanguage.fromCode("es")) }
+    var showLanguagePicker by remember { mutableStateOf(false) }
+    val quickLanguages = remember(selectedLanguage) {
+        if (selectedLanguage.isPopular) {
+            SupportedLanguage.popularLanguages
+        } else {
+            listOf(selectedLanguage) + SupportedLanguage.popularLanguages
+        }
+    }
     var wikiUrl by remember { mutableStateOf("") }
     var pastedTitle by remember { mutableStateOf("") }
     var pastedText by remember { mutableStateOf("") }
@@ -541,9 +550,28 @@ private fun ImportBookSheet(
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp))
-                Text(stringResource(R.string.target_language), style = MaterialTheme.typography.labelLarge)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = "${stringResource(R.string.target_language)} · ${selectedLanguage.displayName}",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                }
+                TextButton(
+                    onClick = { showLanguagePicker = true },
+                    enabled = !isLoading,
+                    modifier = Modifier.testTag("all_languages_button")
+                ) {
+                    Text(stringResource(R.string.all_languages_button, SupportedLanguage.allLanguages.size))
+                }
             }
             Row(
                 modifier = Modifier
@@ -551,9 +579,9 @@ private fun ImportBookSheet(
                     .horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                SupportedLanguage.entries.forEach { lang ->
+                quickLanguages.forEach { lang ->
                     FilterChip(
-                        selected = lang == selectedLanguage,
+                        selected = lang.code == selectedLanguage.code,
                         onClick = { selectedLanguage = lang },
                         label = { Text(lang.displayName) }
                     )
@@ -688,5 +716,13 @@ private fun ImportBookSheet(
                 color = MaterialTheme.colorScheme.error
             )
         }
+    }
+
+    if (showLanguagePicker) {
+        LanguagePickerDialog(
+            selectedLanguageCode = selectedLanguage.code,
+            onSelectLanguage = { selectedLanguage = it },
+            onDismiss = { showLanguagePicker = false }
+        )
     }
 }

@@ -94,6 +94,21 @@ class LocalLibraryRepository(
         }
     }
 
+    suspend fun updateBookLanguage(bookId: String, languageCode: String): Result<Unit> {
+        return try {
+            libraryDao.updateBookLanguage(
+                bookId = bookId,
+                languageCode = languageCode.trim().lowercase().take(12).ifBlank { "es" },
+                updatedAt = System.currentTimeMillis()
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     suspend fun markChapterCompleted(bookId: String, chapterId: String, completed: Boolean): Result<Unit> {
         return try {
             libraryDao.updateChapterCompleted(

@@ -3,7 +3,13 @@ package com.example
 import com.example.data.demo.DemoBooks
 import com.example.data.parser.TextChapterizer
 import com.example.export.CsvExporter
+import com.example.model.ReaderFontOption
+import com.example.model.SupportedLanguage
 import com.example.model.VocabEntryDoc
+import com.example.ui.theme.LiterataFontFamily
+import com.example.ui.theme.NotoArabicFontFamily
+import com.example.ui.theme.NotoJpFontFamily
+import com.example.ui.theme.resolveReadingFontFamily
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -82,5 +88,24 @@ class TextChapterizerAndCsvTest {
         )
         assertTrue(csv.contains("\"watchmaker, clockmaker\""))
         assertTrue(csv.contains("\"Dijo: \"\"No está roto, Clara\"\".\""))
+    }
+
+    @Test
+    fun supportedLanguages_includesFullWorldCatalog() {
+        val all = SupportedLanguage.allLanguages
+        assertTrue("Expected >150 ISO languages, got ${all.size}", all.size > 150)
+        assertEquals("Spanish", SupportedLanguage.fromCode("es").displayName)
+        assertEquals("Swahili", SupportedLanguage.fromCode("sw").displayName)
+    }
+
+    @Test
+    fun fontResolution_autoMatchesScriptAndRespectsExplicitChoice() {
+        assertEquals(NotoArabicFontFamily, resolveReadingFontFamily(ReaderFontOption.AUTO, "ar"))
+        assertEquals(NotoJpFontFamily, resolveReadingFontFamily(ReaderFontOption.AUTO, "ja"))
+        assertEquals(LiterataFontFamily, resolveReadingFontFamily(ReaderFontOption.AUTO, "es"))
+        assertEquals(
+            LiterataFontFamily,
+            resolveReadingFontFamily(ReaderFontOption.LITERATA, "ja")
+        )
     }
 }

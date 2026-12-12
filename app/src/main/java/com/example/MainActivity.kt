@@ -172,6 +172,7 @@ private fun LexiReadShell() {
     LexiReadTheme(darkTheme = readerSettings.darkPaper) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val useRail = maxWidth >= 600.dp
+            val showNavChrome = currentTab != AppDestination.READER
 
             Scaffold(
                 modifier = Modifier.fillMaxSize(),
@@ -179,7 +180,7 @@ private fun LexiReadShell() {
                 contentWindowInsets = WindowInsets.safeDrawing,
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 bottomBar = {
-                    if (!useRail) {
+                    if (!useRail && showNavChrome) {
                         NavigationBar(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier.navigationBarsPadding()
@@ -208,7 +209,7 @@ private fun LexiReadShell() {
                         .fillMaxSize()
                         .padding(innerPadding)
                 ) {
-                    if (useRail) {
+                    if (useRail && showNavChrome) {
                         NavigationRail(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant,
                             modifier = Modifier
@@ -283,9 +284,13 @@ private fun LexiReadShell() {
                                 },
                                 onSaveSentenceToVocab = viewModel::saveCurrentSentenceToVocab,
                                 onToggleDarkPaper = viewModel::toggleDarkPaper,
-                                onToggleSerif = viewModel::toggleSerif,
+                                onSelectFont = viewModel::selectFont,
                                 onUpdateFontSize = viewModel::updateFontSize,
+                                onChangeBookLanguage = { langCode ->
+                                    activeBook?.let { viewModel.updateBookLanguage(it.id, langCode) }
+                                },
                                 onNavigateToLibrary = { currentTab = AppDestination.LIBRARY },
+                                onNavigateToVocabulary = { currentTab = AppDestination.VOCABULARY },
                                 modifier = Modifier.weight(1f)
                             )
                         }

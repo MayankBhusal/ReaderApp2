@@ -142,6 +142,9 @@ interface LibraryDao {
     @Query("UPDATE books SET currentChapterIndex = :chapterIndex, updatedAtMillis = :updatedAt WHERE id = :bookId")
     suspend fun updateCurrentChapterIndex(bookId: String, chapterIndex: Long, updatedAt: Long)
 
+    @Query("UPDATE books SET languageCode = :languageCode, updatedAtMillis = :updatedAt WHERE id = :bookId")
+    suspend fun updateBookLanguage(bookId: String, languageCode: String, updatedAt: Long)
+
     @Query("DELETE FROM books WHERE id = :bookId")
     suspend fun deleteBookById(bookId: String)
 

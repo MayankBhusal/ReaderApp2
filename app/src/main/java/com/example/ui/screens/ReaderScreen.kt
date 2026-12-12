@@ -29,12 +29,15 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -42,6 +45,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -102,14 +106,15 @@ import com.example.data.parser.TextChapterizer
 import com.example.model.BookDoc
 import com.example.model.ChapterDoc
 import com.example.model.LearningWordDoc
+import com.example.model.ReaderFontOption
 import com.example.model.ReaderSettings
 import com.example.model.SupportedLanguage
 import com.example.model.UiState
 import com.example.ui.SentenceSheetState
 import com.example.ui.WordTooltipState
-import com.example.ui.theme.LiterataFontFamily
+import com.example.ui.components.LanguagePickerDialog
 import com.example.ui.theme.LocalReaderHighlights
-import com.example.ui.theme.PlusJakartaFontFamily
+import com.example.ui.theme.resolveReadingFontFamily
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
@@ -152,9 +157,11 @@ fun ReaderScreen(
     onSaveTooltipWord: (WordTooltipState) -> Unit,
     onSaveSentenceToVocab: () -> Unit,
     onToggleDarkPaper: (Boolean) -> Unit,
-    onToggleSerif: (Boolean) -> Unit,
+    onSelectFont: (String) -> Unit,
     onUpdateFontSize: (Float) -> Unit,
+    onChangeBookLanguage: (String) -> Unit,
     onNavigateToLibrary: () -> Unit,
+    onNavigateToVocabulary: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (book == null) {
@@ -164,17 +171,19 @@ fun ReaderScreen(
 
     var showTypographySheet by remember { mutableStateOf(false) }
     var showChapterMenu by remember { mutableStateOf(false) }
+    var showLanguagePicker by remember { mutableStateOf(false) }
 
     val chapters = (chaptersState as? UiState.Success)?.data.orEmpty()
     val safeIndex = book.currentChapterIndex.toInt().coerceIn(0, (chapters.size - 1).coerceAtLeast(0))
     val activeChapter = chapters.getOrNull(safeIndex)
+    val bookLanguage = remember(book.languageCode) { SupportedLanguage.fromCode(book.languageCode) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Minimal distraction-free top reader bar
+        // Minimal distraction-free top reader bar (replaces bottom nav while reading)
         Surface(
             color = MaterialTheme.colorScheme.background,
             tonalElevation = 0.dp
@@ -183,14 +192,25 @@ fun ReaderScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    IconButton(
+                        onClick = onNavigateToLibrary,
+                        modifier = Modifier.testTag("reader_back_to_library")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back_to_library),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .padding(end = 8.dp)
+                            .padding(end = 4.dp)
                     ) {
                         Text(
                             text = book.title,
@@ -199,69 +219,101 @@ fun ReaderScreen(
                             overflow = TextOverflow.Ellipsis,
                             color = MaterialTheme.colorScheme.onBackground
                         )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box {
-                                Row(
-                                    modifier = Modifier
-                                        .clickable(enabled = chapters.isNotEmpty()) {
-                                            showChapterMenu = true
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (chapters.isNotEmpty()) {
+                                Box {
+                                    Row(
+                                        modifier = Modifier
+                                            .clickable { showChapterMenu = true }
+                                            .padding(vertical = 2.dp)
+                                            .testTag("chapter_selector_button"),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Ch. ${safeIndex + 1}/${chapters.size}",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (chapters.size > 1) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.ExpandMore,
+                                                contentDescription = stringResource(R.string.cd_select_chapter),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp)
+                                            )
                                         }
-                                        .padding(vertical = 4.dp)
-                                        .testTag("chapter_selector_button"),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = if (chapters.isNotEmpty()) {
-                                            "Chapter ${safeIndex + 1} of ${chapters.size} · ${SupportedLanguage.fromCode(book.languageCode).displayName}"
-                                        } else {
-                                            SupportedLanguage.fromCode(book.languageCode).displayName
-                                        },
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    if (chapters.size > 1) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.ExpandMore,
-                                            contentDescription = stringResource(R.string.cd_select_chapter),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp)
-                                        )
                                     }
-                                }
-                                DropdownMenu(
-                                    expanded = showChapterMenu,
-                                    onDismissRequest = { showChapterMenu = false }
-                                ) {
-                                    chapters.forEachIndexed { idx, ch ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
-                                                    Text("${idx + 1}. ${ch.title} (${ch.wordCount}w)")
-                                                    if (ch.completed) {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.CheckCircle,
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.tertiary,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
+                                    DropdownMenu(
+                                        expanded = showChapterMenu,
+                                        onDismissRequest = { showChapterMenu = false }
+                                    ) {
+                                        chapters.forEachIndexed { idx, ch ->
+                                            DropdownMenuItem(
+                                                text = {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        Text("${idx + 1}. ${ch.title} (${ch.wordCount}w)")
+                                                        if (ch.completed) {
+                                                            Icon(
+                                                                imageVector = Icons.Rounded.CheckCircle,
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme.colorScheme.tertiary,
+                                                                modifier = Modifier.size(16.dp)
+                                                            )
+                                                        }
                                                     }
+                                                },
+                                                onClick = {
+                                                    showChapterMenu = false
+                                                    onSelectChapter(idx)
                                                 }
-                                            },
-                                            onClick = {
-                                                showChapterMenu = false
-                                                onSelectChapter(idx)
-                                            }
-                                        )
+                                            )
+                                        }
                                     }
                                 }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .clickable { showLanguagePicker = true }
+                                    .padding(vertical = 2.dp)
+                                    .testTag("reader_language_button"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Language,
+                                    contentDescription = stringResource(R.string.cd_change_language),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = bookLanguage.displayName,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = onNavigateToVocabulary,
+                            modifier = Modifier.testTag("reader_open_vocab")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Bookmarks,
+                                contentDescription = stringResource(R.string.cd_open_vocabulary),
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                         IconButton(
                             onClick = { onToggleDarkPaper(!readerSettings.darkPaper) },
                             modifier = Modifier.testTag("toggle_theme_button")
@@ -345,12 +397,25 @@ fun ReaderScreen(
         ) {
             ReaderAppearanceSheet(
                 settings = readerSettings,
+                bookLanguageCode = book.languageCode,
                 onToggleDarkPaper = onToggleDarkPaper,
-                onToggleSerif = onToggleSerif,
+                onSelectFont = onSelectFont,
                 onUpdateFontSize = onUpdateFontSize,
+                onOpenLanguagePicker = {
+                    showTypographySheet = false
+                    showLanguagePicker = true
+                },
                 onClose = { showTypographySheet = false }
             )
         }
+    }
+
+    if (showLanguagePicker) {
+        LanguagePickerDialog(
+            selectedLanguageCode = book.languageCode,
+            onSelectLanguage = { lang -> onChangeBookLanguage(lang.code) },
+            onDismiss = { showLanguagePicker = false }
+        )
     }
 }
 
@@ -382,7 +447,9 @@ private fun ReaderChapterCanvas(
     var containerBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
-    val readingFontFamily = if (readerSettings.useSerif) LiterataFontFamily else PlusJakartaFontFamily
+    val readingFontFamily = remember(readerSettings.fontId, book.languageCode) {
+        resolveReadingFontFamily(readerSettings.fontOption, book.languageCode)
+    }
     val readingTextStyle = TextStyle(
         fontFamily = readingFontFamily,
         fontSize = readerSettings.fontSizeSp.sp,
@@ -1131,16 +1198,22 @@ private fun ChapterFooterControls(
 @Composable
 private fun ReaderAppearanceSheet(
     settings: ReaderSettings,
+    bookLanguageCode: String,
     onToggleDarkPaper: (Boolean) -> Unit,
-    onToggleSerif: (Boolean) -> Unit,
+    onSelectFont: (String) -> Unit,
     onUpdateFontSize: (Float) -> Unit,
+    onOpenLanguagePicker: () -> Unit,
     onClose: () -> Unit
 ) {
+    val activeLanguage = remember(bookLanguageCode) { SupportedLanguage.fromCode(bookLanguageCode) }
+    val fontRows = remember { ReaderFontOption.entries.chunked(2) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 24.dp, vertical = 12.dp)
-            .padding(bottom = 24.dp),
+            .padding(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         Row(
@@ -1162,7 +1235,33 @@ private fun ReaderAppearanceSheet(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(stringResource(R.string.reading_language_label), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    text = "${activeLanguage.displayName} (${activeLanguage.nativeName})",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            OutlinedButton(
+                onClick = onOpenLanguagePicker,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.testTag("appearance_change_language_button")
+            ) {
+                Icon(Icons.Rounded.Language, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(stringResource(R.string.change_action))
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
                 Text(stringResource(R.string.dark_paper_mode), style = MaterialTheme.typography.titleSmall)
                 Text(
                     stringResource(R.string.dark_paper_desc),
@@ -1175,24 +1274,6 @@ private fun ReaderAppearanceSheet(
                 onCheckedChange = onToggleDarkPaper,
                 modifier = Modifier.testTag("dark_paper_switch")
             )
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.font_style), style = MaterialTheme.typography.titleSmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                FilterChip(
-                    selected = settings.useSerif,
-                    onClick = { onToggleSerif(true) },
-                    label = { Text(stringResource(R.string.font_serif), fontFamily = LiterataFontFamily) },
-                    modifier = Modifier.testTag("serif_chip")
-                )
-                FilterChip(
-                    selected = !settings.useSerif,
-                    onClick = { onToggleSerif(false) },
-                    label = { Text(stringResource(R.string.font_sans), fontFamily = PlusJakartaFontFamily) },
-                    modifier = Modifier.testTag("sans_chip")
-                )
-            }
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1214,6 +1295,86 @@ private fun ReaderAppearanceSheet(
                 steps = 10,
                 modifier = Modifier.testTag("font_size_slider")
             )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.font_style), style = MaterialTheme.typography.titleSmall)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                fontRows.forEach { rowOptions ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowOptions.forEach { option ->
+                            val isSelected = settings.fontOption == option
+                            val previewFamily = remember(option, bookLanguageCode) {
+                                resolveReadingFontFamily(option, bookLanguageCode)
+                            }
+                            Surface(
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                                    }
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .clickable { onSelectFont(option.id) }
+                                    .testTag("font_option_${option.id}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = option.displayName,
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontFamily = previewFamily
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (isSelected) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = option.subtitle,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        if (rowOptions.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
         }
     }
 }

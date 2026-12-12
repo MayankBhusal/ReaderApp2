@@ -1,5 +1,7 @@
 package com.example.model
 
+import java.util.Locale
+
 data class BookDoc(
     val id: String = "",
     val title: String = "",
@@ -68,11 +70,41 @@ data class SentenceLookupResult(
     val languageCode: String
 )
 
+enum class ReaderFontOption(
+    val id: String,
+    val displayName: String,
+    val subtitle: String
+) {
+    AUTO("auto", "Auto (By Language)", "Matches script automatically"),
+    LITERATA("literata", "Literata", "Editorial book serif"),
+    LORA("lora", "Lora", "Calligraphic serif"),
+    MERRIWEATHER("merriweather", "Merriweather", "Warm readable serif"),
+    EB_GARAMOND("eb_garamond", "EB Garamond", "Classic print serif"),
+    PLUS_JAKARTA_SANS("plus_jakarta", "Plus Jakarta Sans", "Clean modern sans"),
+    INTER("inter", "Inter", "Crisp neutral sans"),
+    NOTO_NASKH_ARABIC("noto_arabic", "Noto Naskh Arabic", "Arabic · Persian · Urdu"),
+    NOTO_SERIF_DEVANAGARI("noto_devanagari", "Noto Serif Devanagari", "Hindi · Sanskrit · Marathi"),
+    NOTO_SERIF_HEBREW("noto_hebrew", "Noto Serif Hebrew", "Hebrew · Yiddish"),
+    NOTO_SERIF_THAI("noto_thai", "Noto Serif Thai", "Thai script"),
+    NOTO_SANS_JP("noto_jp", "Noto Sans JP", "Japanese"),
+    NOTO_SANS_KR("noto_kr", "Noto Sans KR", "Korean"),
+    NOTO_SANS_SC("noto_sc", "Noto Sans SC", "Chinese");
+
+    companion object {
+        fun fromId(id: String?): ReaderFontOption {
+            return entries.firstOrNull { it.id == id } ?: AUTO
+        }
+    }
+}
+
 data class ReaderSettings(
     val darkPaper: Boolean = false,
-    val useSerif: Boolean = true,
+    val fontId: String = ReaderFontOption.AUTO.id,
     val fontSizeSp: Float = 19f
-)
+) {
+    val fontOption: ReaderFontOption
+        get() = ReaderFontOption.fromId(fontId)
+}
 
 data class ChapterDraft(
     val chapterIndex: Int,
@@ -90,23 +122,68 @@ data class ImportedDocument(
     val totalWords: Int
 )
 
-enum class SupportedLanguage(val code: String, val displayName: String) {
-    SPANISH("es", "Spanish"),
-    FRENCH("fr", "French"),
-    GERMAN("de", "German"),
-    ITALIAN("it", "Italian"),
-    PORTUGUESE("pt", "Portuguese"),
-    JAPANESE("ja", "Japanese"),
-    KOREAN("ko", "Korean"),
-    CHINESE("zh", "Chinese"),
-    RUSSIAN("ru", "Russian"),
-    DUTCH("nl", "Dutch");
+data class LanguageInfo(
+    val code: String,
+    val displayName: String,
+    val nativeName: String,
+    val isPopular: Boolean
+)
 
-    companion object {
-        fun fromCode(code: String): SupportedLanguage {
-            val clean = code.lowercase().trim().substringBefore("-")
-            return entries.firstOrNull { it.code == clean } ?: SPANISH
+object SupportedLanguage {
+    private val POPULAR_ORDER = listOf(
+        "es", "fr", "de", "it", "pt", "ja", "ko", "zh", "ar", "hi",
+        "ru", "nl", "pl", "tr", "sv", "el", "he", "th", "vi", "id",
+        "uk", "cs", "ro", "da", "fi", "no", "hu", "bn", "fa", "ur"
+    )
+
+    val allLanguages: List<LanguageInfo> by lazy {
+        val popularSet = POPULAR_ORDER.toSet()
+        val isoCodes = (Locale.getISOLanguages().toList() + POPULAR_ORDER)
+            .map { it.lowercase() }
+            .distinct()
+
+        val all = isoCodes.mapNotNull { code ->
+            val locale = Locale.forLanguageTag(code)
+            val engName = locale.getDisplayLanguage(Locale.ENGLISH).trim()
+            if (engName.isBlank() || engName.equals(code, ignoreCase = true)) {
+                null
+            } else {
+                val native = locale.getDisplayLanguage(locale).trim().ifBlank { engName }
+                LanguageInfo(
+                    code = code,
+                    displayName = engName.replaceFirstChar { it.uppercase() },
+                    nativeName = native.replaceFirstChar { it.uppercase() },
+                    isPopular = code in popularSet
+                )
+            }
         }
+
+        val popularList = POPULAR_ORDER.mapNotNull { code ->
+            all.firstOrNull { it.code == code }
+        }
+        val restList = all.filterNot { it.code in popularSet }
+            .sortedBy { it.displayName }
+
+        popularList + restList
+    }
+
+    val popularLanguages: List<LanguageInfo> by lazy {
+        allLanguages.filter { it.isPopular }
+    }
+
+    fun fromCode(code: String): LanguageInfo {
+        val clean = code.lowercase().trim().substringBefore("-").substringBefore("_")
+        return allLanguages.firstOrNull { it.code == clean }
+            ?: run {
+                val locale = Locale.forLanguageTag(clean.ifBlank { "es" })
+                val eng = locale.getDisplayLanguage(Locale.ENGLISH).ifBlank { "Spanish" }
+                LanguageInfo(
+                    code = clean.ifBlank { "es" },
+                    displayName = eng,
+                    nativeName = eng,
+                    isPopular = false
+                )
+            }
     }
 }
 

@@ -42,13 +42,19 @@
     <string name="reading_appearance">Reading Appearance</string>
     <string name="dark_paper_mode">Dark Paper Mode</string>
     <string name="dark_paper_desc">Switch between warm cream paper and dark charcoal</string>
-    <string name="font_style">Font Style</string>
-    <string name="font_serif">Literata Serif</string>
-    <string name="font_sans">Plus Jakarta Sans</string>
+    <string name="font_style">Reading Font</string>
     <string name="font_size">Font Size</string>
     <string name="no_book_selected">No book open</string>
     <string name="no_book_selected_desc">Pick a book from your library to begin reading.</string>
     <string name="go_to_library">Open Library</string>
+
+    <string name="all_languages_title">Choose Language</string>
+    <string name="all_languages_count">%1$d languages available</string>
+    <string name="all_languages_button">All (%1$d)</string>
+    <string name="search_languages_placeholder">Search language or code (e.g. Japanese, sw)…</string>
+    <string name="no_matching_languages">No matching languages found.</string>
+    <string name="reading_language_label">Reading Language</string>
+    <string name="change_action">Change</string>
 
     <string name="vocabulary_title">Vocabulary</string>
     <string name="vocabulary_subtitle">Review saved words with their original sentences</string>
@@ -62,7 +68,10 @@
     <string name="cd_hero_illustration">Illustration of an open book on a warm wooden desk</string>
     <string name="cd_import_book">Import book or article</string>
     <string name="cd_delete_book">Delete book</string>
+    <string name="cd_back_to_library">Back to Library</string>
+    <string name="cd_open_vocabulary">Open Vocabulary</string>
     <string name="cd_select_chapter">Select chapter</string>
+    <string name="cd_change_language">Change reading language</string>
     <string name="cd_toggle_reading_theme">Toggle reading theme</string>
     <string name="cd_reading_appearance">Reading appearance settings</string>
     <string name="cd_pronounce_word">Pronounce word</string>
@@ -70,4 +79,5 @@
     <string name="cd_read_sentence">Read sentence aloud</string>
     <string name="cd_close_sentence_sheet">Close sentence translation</string>
     <string name="cd_delete_vocab">Delete vocabulary entry</string>
+    <string name="cd_clear_search">Clear search</string>
 </resources>
