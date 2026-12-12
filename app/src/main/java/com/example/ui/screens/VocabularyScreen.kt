@@ -49,15 +49,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.ReaderFontOption
 import com.example.model.SupportedLanguage
 import com.example.model.UiState
 import com.example.model.VocabEntryDoc
 import com.example.ui.theme.LocalReaderHighlights
+import com.example.ui.theme.resolveReadingFontFamily
 
 enum class VocabFilter(val label: String) {
     ALL("All"),
@@ -254,6 +261,10 @@ private fun VocabCard(
     val highlights = LocalReaderHighlights.current
     val isMastered = entry.masteryStatus == "MASTERED"
     val langLabel = SupportedLanguage.fromCode(entry.languageCode).displayName
+    val isRtlEntry = remember(entry.languageCode) { SupportedLanguage.isRtl(entry.languageCode) }
+    val scriptFontFamily = remember(entry.languageCode) {
+        resolveReadingFontFamily(ReaderFontOption.AUTO, entry.languageCode)
+    }
 
     val highlightedSentence = remember(entry.contextSentence, entry.word, highlights) {
         buildAnnotatedString {
@@ -300,7 +311,10 @@ private fun VocabCard(
                 ) {
                     Text(
                         text = entry.word,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = scriptFontFamily,
+                            textDirection = TextDirection.Content
+                        ),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     IconButton(
@@ -381,11 +395,20 @@ private fun VocabCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = highlightedSentence,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    CompositionLocalProvider(
+                        LocalLayoutDirection provides if (isRtlEntry) LayoutDirection.Rtl else LayoutDirection.Ltr
+                    ) {
+                        Text(
+                            text = highlightedSentence,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontFamily = scriptFontFamily,
+                                textDirection = if (isRtlEntry) TextDirection.Rtl else TextDirection.ContentOrLtr,
+                                textAlign = TextAlign.Start
+                            ),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     if (entry.sentenceTranslation.isNotBlank()) {
                         Text(
                             text = entry.sentenceTranslation,

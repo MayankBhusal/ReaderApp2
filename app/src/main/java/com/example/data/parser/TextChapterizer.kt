@@ -29,8 +29,8 @@ object TextChapterizer {
         "^[ \\t]*(?:[-–—\\[\\(]*\\s*\\d{1,5}\\s*[-–—\\]\\)]*|(?:page|página|pág\\.|seite|p\\.)\\s*\\d{1,5})[ \\t]*$",
         RegexOption.IGNORE_CASE
     )
-    private val WORD_REGEX = Regex("[\\p{L}\\p{N}]+(?:['’\\-][\\p{L}\\p{N}]+)*")
-    private val TOKEN_SPLIT_REGEX = Regex("([\\p{L}\\p{N}]+(?:['’\\-][\\p{L}\\p{N}]+)*)|([^\\p{L}\\p{N}]+)")
+    private val WORD_REGEX = Regex("[\\p{L}\\p{M}\\p{N}]+(?:['’\\-][\\p{L}\\p{M}\\p{N}]+)*")
+    private val TOKEN_SPLIT_REGEX = Regex("([\\p{L}\\p{M}\\p{N}]+(?:['’\\-][\\p{L}\\p{M}\\p{N}]+)*)|([^\\p{L}\\p{M}\\p{N}]+)")
 
     fun cleanImportedText(raw: String): String {
         if (raw.isBlank()) return ""
@@ -198,9 +198,17 @@ object TextChapterizer {
 
     fun countWords(text: String): Int = WORD_REGEX.findAll(text).count()
 
+    private fun Char.isWordChar(): Boolean {
+        if (isLetterOrDigit()) return true
+        val type = Character.getType(code)
+        return type == Character.NON_SPACING_MARK.toInt() ||
+            type == Character.COMBINING_SPACING_MARK.toInt() ||
+            type == Character.ENCLOSING_MARK.toInt()
+    }
+
     fun normalizeWord(word: String): String {
         return word.trim()
-            .trim { !it.isLetterOrDigit() }
+            .trim { !it.isWordChar() }
             .lowercase()
     }
 
@@ -257,10 +265,12 @@ object TextChapterizer {
         while (i < paragraph.length) {
             val ch = paragraph[i]
             current.append(ch)
-            val isEndPunct = ch == '.' || ch == '!' || ch == '?' || ch == '。' || ch == '！' || ch == '？'
+            val isEndPunct = ch == '.' || ch == '!' || ch == '?' ||
+                ch == '؟' || ch == '۔' || ch == '।' || ch == '॥' ||
+                ch == '。' || ch == '！' || ch == '？'
             if (isEndPunct) {
                 // Include trailing closing quotes or brackets
-                while (i + 1 < paragraph.length && paragraph[i + 1] in charArrayOf('"', '”', '’', ')', ']', '»')) {
+                while (i + 1 < paragraph.length && paragraph[i + 1] in charArrayOf('"', '”', '“', '’', ')', ']', '»', '«')) {
                     i++
                     current.append(paragraph[i])
                 }

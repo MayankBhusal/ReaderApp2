@@ -70,6 +70,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,6 +87,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -94,10 +96,13 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -447,6 +452,9 @@ private fun ReaderChapterCanvas(
     var containerBoundsInRoot by remember { mutableStateOf(Rect.Zero) }
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
 
+    val isRtlBook = remember(book.languageCode) { SupportedLanguage.isRtl(book.languageCode) }
+    val readingDirection = if (isRtlBook) LayoutDirection.Rtl else LayoutDirection.Ltr
+    val readingTextDirection = if (isRtlBook) TextDirection.Rtl else TextDirection.ContentOrLtr
     val readingFontFamily = remember(readerSettings.fontId, book.languageCode) {
         resolveReadingFontFamily(readerSettings.fontOption, book.languageCode)
     }
@@ -454,6 +462,8 @@ private fun ReaderChapterCanvas(
         fontFamily = readingFontFamily,
         fontSize = readerSettings.fontSizeSp.sp,
         lineHeight = (readerSettings.fontSizeSp * 1.72f).sp,
+        textDirection = readingTextDirection,
+        textAlign = TextAlign.Start,
         color = MaterialTheme.colorScheme.onBackground
     )
 
@@ -492,13 +502,18 @@ private fun ReaderChapterCanvas(
                         .padding(bottom = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = chapter.title,
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontFamily = readingFontFamily
-                        ),
-                        color = MaterialTheme.colorScheme.onBackground
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides readingDirection) {
+                        Text(
+                            text = chapter.title,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontFamily = readingFontFamily,
+                                textDirection = readingTextDirection,
+                                textAlign = TextAlign.Start
+                            ),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                     Text(
                         text = "${chapter.wordCount} words · Tap a word for meaning · Hold 0.4s for sentence",
                         style = MaterialTheme.typography.bodySmall,
@@ -515,32 +530,34 @@ private fun ReaderChapterCanvas(
                 items = paragraphs,
                 key = { "${chapter.id}_p_${it.paragraphIndex}" }
             ) { paragraph ->
-                InteractiveParagraph(
-                    paragraph = paragraph,
-                    languageCode = book.languageCode,
-                    learningWords = learningWords,
-                    highlightedSentenceIndex = sentenceSheet?.sentenceIndex,
-                    activeTooltipParagraph = wordTooltip?.paragraphIndex,
-                    activeTooltipWord = wordTooltip?.normalizedWord,
-                    textStyle = readingTextStyle,
-                    containerBoundsInRoot = containerBoundsInRoot,
-                    onWordSingleTap = onWordSingleTap,
-                    onWordLongPress = { sIdx, sentence, tappedWord ->
-                        onWordLongPress(
-                            sIdx,
-                            sentence,
-                            tappedWord,
-                            book.languageCode,
-                            book.id,
-                            book.title
-                        )
-                    },
-                    onTapNonWord = onDismissOverlays,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 680.dp)
-                        .padding(bottom = 18.dp)
-                )
+                CompositionLocalProvider(LocalLayoutDirection provides readingDirection) {
+                    InteractiveParagraph(
+                        paragraph = paragraph,
+                        languageCode = book.languageCode,
+                        learningWords = learningWords,
+                        highlightedSentenceIndex = sentenceSheet?.sentenceIndex,
+                        activeTooltipParagraph = wordTooltip?.paragraphIndex,
+                        activeTooltipWord = wordTooltip?.normalizedWord,
+                        textStyle = readingTextStyle,
+                        containerBoundsInRoot = containerBoundsInRoot,
+                        onWordSingleTap = onWordSingleTap,
+                        onWordLongPress = { sIdx, sentence, tappedWord ->
+                            onWordLongPress(
+                                sIdx,
+                                sentence,
+                                tappedWord,
+                                book.languageCode,
+                                book.id,
+                                book.title
+                            )
+                        },
+                        onTapNonWord = onDismissOverlays,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 680.dp)
+                            .padding(bottom = 18.dp)
+                    )
+                }
             }
 
             item(key = "chapter_footer_${chapter.id}") {
@@ -774,7 +791,9 @@ private fun InteractiveParagraph(
                         val endBox = layout.getBoundingBox((annotation.end - 1).coerceAtLeast(annotation.start))
                         val relLeft = paragraphBoundsInRoot.left - containerBoundsInRoot.left
                         val relTop = paragraphBoundsInRoot.top - containerBoundsInRoot.top
-                        val centerX = relLeft + (startBox.left + endBox.right) / 2f
+                        val wordLeft = minOf(startBox.left, endBox.left)
+                        val wordRight = maxOf(startBox.right, endBox.right)
+                        val centerX = relLeft + (wordLeft + wordRight) / 2f
                         val topY = relTop + minOf(startBox.top, endBox.top)
                         val bottomY = relTop + maxOf(startBox.bottom, endBox.bottom)
 
@@ -875,7 +894,10 @@ private fun AnchoredWordTooltip(
                 ) {
                     Text(
                         text = tooltip.word,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = resolveReadingFontFamily(ReaderFontOption.AUTO, tooltip.languageCode),
+                            textDirection = TextDirection.Content
+                        ),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     IconButton(
@@ -1027,13 +1049,23 @@ private fun SentenceTranslationCard(
                 }
             }
 
-            Text(
-                text = state.sentence,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis
-            )
+            val isRtlSentence = SupportedLanguage.isRtl(state.languageCode)
+            CompositionLocalProvider(
+                LocalLayoutDirection provides if (isRtlSentence) LayoutDirection.Rtl else LayoutDirection.Ltr
+            ) {
+                Text(
+                    text = state.sentence,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = resolveReadingFontFamily(ReaderFontOption.AUTO, state.languageCode),
+                        textDirection = if (isRtlSentence) TextDirection.Rtl else TextDirection.ContentOrLtr,
+                        textAlign = TextAlign.Start
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f))
 

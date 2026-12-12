@@ -108,4 +108,23 @@ class TextChapterizerAndCsvTest {
             resolveReadingFontFamily(ReaderFontOption.LITERATA, "ja")
         )
     }
+
+    @Test
+    fun rtlSupport_detectsRtlLanguagesAndPreservesDiacriticsAndPunctuation() {
+        assertTrue(SupportedLanguage.isRtl("ar"))
+        assertTrue(SupportedLanguage.isRtl("he"))
+        assertTrue(SupportedLanguage.isRtl("fa"))
+        assertTrue(SupportedLanguage.isRtl("ur"))
+        assertTrue(SupportedLanguage.isRtl("yi"))
+        assertFalse(SupportedLanguage.isRtl("es"))
+
+        val arabicParagraph = "مَرْحَبًا، كَيْفَ حَالُكَ؟ أَنَا بِخَيْرٍ."
+        val tokenized = TextChapterizer.tokenizeChapterContent(arabicParagraph)
+        assertEquals(1, tokenized.size)
+        assertEquals(2, tokenized[0].sentences.size)
+        assertEquals("مَرْحَبًا، كَيْفَ حَالُكَ؟", tokenized[0].sentences[0].rawText)
+
+        val words = tokenized[0].sentences[0].tokens.filter { it.isWord }.map { it.text }
+        assertEquals(listOf("مَرْحَبًا", "كَيْفَ", "حَالُكَ"), words)
+    }
 }

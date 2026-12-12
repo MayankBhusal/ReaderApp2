@@ -126,7 +126,8 @@ data class LanguageInfo(
     val code: String,
     val displayName: String,
     val nativeName: String,
-    val isPopular: Boolean
+    val isPopular: Boolean,
+    val isRtl: Boolean = false
 )
 
 object SupportedLanguage {
@@ -135,6 +136,16 @@ object SupportedLanguage {
         "ru", "nl", "pl", "tr", "sv", "el", "he", "th", "vi", "id",
         "uk", "cs", "ro", "da", "fi", "no", "hu", "bn", "fa", "ur"
     )
+
+    private val RTL_CODES = setOf(
+        "ar", "arc", "azb", "ckb", "dv", "fa", "he", "iw", "ji",
+        "ks", "nqo", "ps", "sd", "syr", "ug", "ur", "yi"
+    )
+
+    fun isRtl(code: String): Boolean {
+        val clean = code.lowercase().trim().substringBefore("-").substringBefore("_")
+        return clean in RTL_CODES
+    }
 
     val allLanguages: List<LanguageInfo> by lazy {
         val popularSet = POPULAR_ORDER.toSet()
@@ -153,7 +164,8 @@ object SupportedLanguage {
                     code = code,
                     displayName = engName.replaceFirstChar { it.uppercase() },
                     nativeName = native.replaceFirstChar { it.uppercase() },
-                    isPopular = code in popularSet
+                    isPopular = code in popularSet,
+                    isRtl = isRtl(code)
                 )
             }
         }
@@ -175,13 +187,15 @@ object SupportedLanguage {
         val clean = code.lowercase().trim().substringBefore("-").substringBefore("_")
         return allLanguages.firstOrNull { it.code == clean }
             ?: run {
-                val locale = Locale.forLanguageTag(clean.ifBlank { "es" })
+                val resolvedCode = clean.ifBlank { "es" }
+                val locale = Locale.forLanguageTag(resolvedCode)
                 val eng = locale.getDisplayLanguage(Locale.ENGLISH).ifBlank { "Spanish" }
                 LanguageInfo(
-                    code = clean.ifBlank { "es" },
+                    code = resolvedCode,
                     displayName = eng,
                     nativeName = eng,
-                    isPopular = false
+                    isPopular = false,
+                    isRtl = isRtl(resolvedCode)
                 )
             }
     }
