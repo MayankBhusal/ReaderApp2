@@ -1,0 +1,86 @@
+package com.example
+
+import com.example.data.demo.DemoBooks
+import com.example.data.parser.TextChapterizer
+import com.example.export.CsvExporter
+import com.example.model.VocabEntryDoc
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class TextChapterizerAndCsvTest {
+
+    @Test
+    fun cleanImportedText_removesLineWrapHyphensAndPageNumbers() {
+        val raw = """
+            En un lu-
+            gar de la Mancha.
+            
+            - 14 -
+            
+            Page 15
+            Vivía un hidalgo.
+        """.trimIndent()
+
+        val cleaned = TextChapterizer.cleanImportedText(raw)
+        assertTrue(cleaned.contains("lugar de la Mancha."))
+        assertFalse(cleaned.contains("14"))
+        assertFalse(cleaned.contains("Page 15"))
+        assertTrue(cleaned.contains("Vivía un hidalgo."))
+    }
+
+    @Test
+    fun splitIntoMicroChapters_producesDigestibleChapters() {
+        val sentence = "El relojero trabajaba con calma bajo la luz cálida del taller antiguo. "
+        val paragraph = sentence.repeat(18) // ~216 words per paragraph
+        val longText = (1..8).joinToString("\n\n") { paragraph } // ~1728 words
+
+        val chapters = TextChapterizer.splitIntoMicroChapters(longText, "Test Book")
+        assertTrue(chapters.size >= 2)
+        chapters.forEach { ch ->
+            assertTrue("Chapter ${ch.chapterIndex} wordCount=${ch.wordCount}", ch.wordCount in 400..900)
+        }
+    }
+
+    @Test
+    fun tokenizeChapterContent_preservesSentencesPunctuationAndWords() {
+        val content = "¡Hola, Clara! ¿Cómo estás?\n\nTodo bien."
+        val paragraphs = TextChapterizer.tokenizeChapterContent(content)
+        assertEquals(2, paragraphs.size)
+        assertEquals(2, paragraphs[0].sentences.size)
+        assertEquals("¡Hola, Clara!", paragraphs[0].sentences[0].rawText)
+        val words = paragraphs[0].sentences[0].tokens.filter { it.isWord }.map { it.normalizedWord }
+        assertEquals(listOf("hola", "clara"), words)
+    }
+
+    @Test
+    fun demoBook_buildsNonEmptyChapters() {
+        val demo = DemoBooks.createSpanishDemoStory()
+        assertEquals("El Relojero de Sevilla", demo.title)
+        assertTrue(demo.chapters.size >= 2)
+        assertTrue(demo.totalWords > 400)
+    }
+
+    @Test
+    fun csvExporter_escapesCommasAndQuotesForAnki() {
+        val csv = CsvExporter.buildAnkiCsv(
+            listOf(
+                VocabEntryDoc(
+                    id = "1",
+                    word = "relojero",
+                    lemma = "relojero",
+                    partOfSpeech = "noun",
+                    meaning = "watchmaker, clockmaker",
+                    contextSentence = "Dijo: \"No está roto, Clara\".",
+                    sentenceTranslation = "He said: \"It is not broken, Clara\".",
+                    bookTitle = "El Relojero",
+                    languageCode = "es",
+                    masteryStatus = "LEARNING"
+                )
+            )
+        )
+        assertTrue(csv.contains("\"watchmaker, clockmaker\""))
+        assertTrue(csv.contains("\"Dijo: \"\"No está roto, Clara\"\".\""))
+    }
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<resources>
+    <string name="firestore_database_id" translatable="false">ai-studio-android-lexiread-0c35159d-3742-4231-82de-d09910fcd7f4</string>
+    <string name="recaptcha_site_key" translatable="false">6LeXAkYuAAAAAE4QbGrnqRXAok7ApM1LozA4oqLk</string>
+</resources>

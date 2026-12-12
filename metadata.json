@@ -1,0 +1,6 @@
+{
+  "name": "LexiRead",
+  "description": "Distraction-free language learning reader with interactive word and sentence translation, text-to-speech, and vocabulary tracking.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
